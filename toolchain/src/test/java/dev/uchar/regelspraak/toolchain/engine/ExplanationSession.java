@@ -41,7 +41,10 @@ final class ExplanationSession {
     static ExplanationSession of(String source) throws Exception {
         RegelSpraakModel model = Resolver.resolve(source);
         if (!model.errors().isEmpty()) throw new IllegalArgumentException(model.errors().toString());
-        JsonNode tree = new ObjectMapper().readTree(UcharBuild.document(model));
+        return ofDocument(new ObjectMapper().readTree(UcharBuild.document(model)));
+    }
+
+    static ExplanationSession ofDocument(JsonNode tree) {
         return new ExplanationSession(UcharBuild.assemble(tree, DroolsBackend.Branch.EXEC_MODEL, true),
                 Verbaliser.Document.of(IrLoader.loadWithPositions(tree)));
     }

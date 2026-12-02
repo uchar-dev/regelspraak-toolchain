@@ -1,11 +1,19 @@
 package dev.uchar.regelspraak.toolchain.engine;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+
 import dev.uchar.regelspraak.engine.ScenarioResult.Status;
+import dev.uchar.regelspraak.model.RegelSpraakModel;
+import dev.uchar.regelspraak.resolver.Resolver;
 import dev.uchar.regelspraak.resolver.ScenarioResolver;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -209,5 +217,51 @@ class ExplanationFollowsCharacteristicKindTest {
                 "P1 is herleefd, omdat zijn recht de indicatie herleving heeft",
                 "P2 is niet herleefd, want niet geldt: zijn recht de indicatie herleving heeft"),
                 explanation(DOCUMENT_HET_ROLE, Naming.CANONICAL));
+    }
+
+    /** A {@code uchar-ir-v1} document from a producer without grammatical presentation tags (such as Catala or
+     *  F-logic) omits {@code ObjectType.animate}, {@code Characteristic.kind} and {@code RuleVersion.presentation}.
+     *  The explanation renders a characteristic without {@code kind} with the neutral "is" / "is niet" predicate in
+     *  both attribution sentences and conditions. */
+    @Test
+    void without_characteristic_kind_on_the_wire_the_explanation_uses_is_and_is_niet() throws Exception {
+        RegelSpraakModel model = Resolver.resolve("""
+                Objecttype de Jutter (mv: Jutters) (bezield)
+                    de waarde Numeriek (geheel getal);
+                    is meldplichtig kenmerk (bijvoeglijk);
+                    het recht op vergoeding kenmerk (bezittelijk);
+
+                Regel meldplicht
+                    geldig altijd
+                        Een Jutter is meldplichtig indien zijn waarde groter is dan 100.
+
+                Regel vergoedingsrecht
+                    geldig altijd
+                        Een Jutter heeft het recht op vergoeding indien hij meldplichtig is.
+                """);
+        assertEquals(List.of(), model.errors());
+        JsonNode tree = new ObjectMapper().readTree(UcharBuild.document(model));
+        for (JsonNode ot : tree.at("/model/objectTypes")) {
+            ((ObjectNode) ot).remove("animate");
+            for (JsonNode c : ot.path("characteristics")) ((ObjectNode) c).remove("kind");
+        }
+        for (JsonNode rule : tree.at("/rules/rules"))
+            for (JsonNode v : rule.path("versions")) ((ObjectNode) v).remove("presentation");
+
+        ExplanationSession session = ExplanationSession.ofDocument(tree);
+        Object j1 = session.newInstance("Jutter");
+        j1.getClass().getMethod("setWaarde", java.math.BigDecimal.class).invoke(j1, new java.math.BigDecimal("150"));
+        Object j2 = session.newInstance("Jutter");
+        j2.getClass().getMethod("setWaarde", java.math.BigDecimal.class).invoke(j2, new java.math.BigDecimal("50"));
+        Map<String, Object> beans = new LinkedHashMap<>();
+        beans.put("J1", j1);
+        beans.put("J2", j2);
+
+        assertEquals(List.of(
+                "J1 is meldplichtig, omdat zijn waarde (150) is groter dan 100",
+                "J1 is recht op vergoeding, omdat het onderwerp meldplichtig is",
+                "J2 is niet meldplichtig, want niet geldt: zijn waarde (50) is groter dan 100",
+                "J2 is niet recht op vergoeding, want niet geldt: het onderwerp meldplichtig is"),
+                session.explain(Naming.CANONICAL, "Jutter", beans));
     }
 }
