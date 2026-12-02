@@ -707,9 +707,10 @@ differs from the declared value is written as both, `<designation> · <value>` (
 arbeid`), because a code alone does not say what it stands for; the answer carries the designation alone. A
 characteristic stands in the explanation with the verb of its declared kind (§3.5), in every vocabulary and also in a
 condition: adjectival `is waardevol` / `is niet waardevol`, possessive `heeft de uitkeringsduur verstreken` / `heeft
-geen uitkeringsduur verstreken`, nominal `is een recht op grond-van-de-wia` / `is geen recht op grond-van-de-wia`.
-The model does not carry the article of a declaration, so a present possessive characteristic takes the article the
-rule text writes before its name, and none where it writes none (`heeft recht op duurzaamheidskorting`).
+geen uitkeringsduur verstreken`, nominal `is een recht op grond-van-de-wia` / `is geen recht op grond-van-de-wia`. When
+a `uchar-ir-v1` document omits the optional `Characteristic.kind` presentation tag, the explanation uses `is` /
+`is niet`. The model does not carry the article of a declaration, so a present possessive characteristic takes the
+article the rule text writes before its name, and none where it writes none (`heeft recht op duurzaamheidskorting`).
 
 ## The container
 

@@ -1379,7 +1379,7 @@ public final class Verbaliser {
             Predicate p = predicate(type, member, present, null);
             if (p == null)
                 throw new IllegalStateException("een defaults-groep beslist over '" + member + "', en " + type.name
-                        + " heeft geen kenmerk met die naam: de uitleg kent de soort niet");
+                        + " heeft geen kenmerk met die naam");
             return p;
         }
 
@@ -2724,7 +2724,7 @@ public final class Verbaliser {
         Predicate predicate = predicate(subject, characteristic, present, ref.source() == null ? null : ref.source().snippet());
         if (predicate == null)
             throw new IllegalStateException("de kenmerktoekenning '" + r.name() + "' kent '" + characteristic + "' toe, en "
-                    + subject.name + " heeft geen kenmerk met die naam: de uitleg kent de soort niet");
+                    + subject.name + " heeft geen kenmerk met die naam");
         boolean ucharText = writtenByUchar(r);
         Sentence.Builder b = Sentence.builder().leaf(Part.Kind.SUBJECT, label).text(" ");
         predicate.mainClause(b, new On(label));
@@ -2781,7 +2781,7 @@ public final class Verbaliser {
         Predicate predicate = predicate(subject, characteristic, true, ref.source() == null ? null : ref.source().snippet());
         if (predicate == null)
             throw new IllegalStateException("de kenmerktoekenning '" + r.name() + "' kent '" + characteristic + "' toe, en "
-                    + subject.name + " heeft geen kenmerk met die naam: de uitleg kent de soort niet");
+                    + subject.name + " heeft geen kenmerk met die naam");
         Sentence.Builder b = Sentence.builder().leaf(Part.Kind.SUBJECT, label);
         openCharacteristic(b, predicate, label);
         b.text(", ").leaf(Part.Kind.CONNECTIVE, "want").text(" ");
@@ -3030,7 +3030,7 @@ public final class Verbaliser {
                 ref.source() == null ? null : ref.source().snippet());
         if (predicate == null)
             throw new IllegalStateException("de kenmerktoekenning '" + r.name() + "' kent '" + characteristic + "' toe, en "
-                    + ref.objectType().name + " heeft geen kenmerk met die naam: de uitleg kent de soort niet");
+                    + ref.objectType().name + " heeft geen kenmerk met die naam");
         Sentence.Builder b = Sentence.builder().leaf(Part.Kind.SUBJECT, label).text(" ");
         predicate.mainClause(b, new On(label));
         if (present)
@@ -3471,7 +3471,7 @@ public final class Verbaliser {
             List<RoleBindingRef> walk = walkOf(k);
             ObjectType holder = walk.isEmpty() ? checkedType(k, subject) : holderOf(walk);
             Predicate predicate = predicate(holder, k.characteristic(), !k.negation(), summary(c));
-            // zonder soort geen werkwoord: dan de voorwaarde zoals de regel haar schrijft
+            // zonder gedeclareerd kenmerk op de houder geen gezegde: dan de voorwaarde zoals de regel haar schrijft
             if (predicate == null) return null;
             return b -> {
                 who(b, walk);
@@ -4255,15 +4255,17 @@ public final class Verbaliser {
 
     /** Kenmerk {@code characteristic} van {@code holder} als gezegde, met het werkwoord dat §3.5 zijn soort geeft en de
      *  ontkenning die Tabel 16 erbij schrijft: bijvoeglijk "is (niet) X", bezittelijk "heeft &lt;lidwoord&gt; X" of
-     *  "heeft geen X", zelfstandig "is een X" of "is geen X". De soort is die van de declaratie, ook in een ander
-     *  vocabulaire; de naam is die van {@link Naming}. Het model draagt het lidwoord van een declaratie niet, dus
-     *  komt het bij een aanwezig bezittelijk kenmerk uit {@code ruleText}, de tekst van de regel die het kenmerk
-     *  noemt. Null wanneer {@code holder} geen kenmerk {@code characteristic} kent. */
+     *  "heeft geen X", zelfstandig "is een X" of "is geen X". Wanneer een document de optionele presentatietag
+     *  {@code Characteristic.kind} weglaat (IR-SPEC ch. 2.2, ch. 10), gebruikt het gezegde "is (niet) X". De soort is
+     *  die van de declaratie, ook in een ander vocabulaire; de naam is die van {@link Naming}. Het model draagt het
+     *  lidwoord van een declaratie niet, dus komt het bij een aanwezig bezittelijk kenmerk uit {@code ruleText}, de
+     *  tekst van de regel die het kenmerk noemt. Null wanneer {@code holder} geen kenmerk {@code characteristic} kent. */
     private Predicate predicate(ObjectType holder, String characteristic, boolean present, String ruleText) {
-        ObjectType.CharacteristicKind kind = holder == null ? null : holder.characteristicKind(characteristic);
-        if (kind == null) return null;
-        String name = naming.characteristic(holder, characteristic);
         Designatable declaration = Naming.characteristicOf(holder, characteristic);
+        if (declaration == null) return null;
+        ObjectType.CharacteristicKind kind = holder.characteristicKind(characteristic);
+        String name = naming.characteristic(holder, characteristic);
+        if (kind == null) return new Predicate("is", present ? "" : "niet ", name, declaration);
         return switch (kind) {
             case BIJVOEGLIJK -> new Predicate("is", present ? "" : "niet ", name, declaration);
             case ZELFSTANDIG -> new Predicate("is", present ? "een " : "geen ", name, declaration);
