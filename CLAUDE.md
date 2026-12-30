@@ -48,24 +48,54 @@ pom sets `skipExec` to false in the own modules, so their suites run. uchar runs
 before a commit lands on its main, and check-pin fails on a pin that is not on that main; the pin is therefore a
 tested commit.
 
-Green means `make gates` passes (README, "The gates"): check-pin and the reactor, one after the other; then the two
-service gates and the golden TOKA manifest at the same time; then the image and the kind smoke, one after the other.
-`make gates-no-docker` runs the first five steps. Both run `scripts/gates.sh`, which reports one line per step and
-runs nothing after a red step. Each own module ends its tests with the skip-pin step (`tools/check-skips.sh`):
-every skipped or aborted test is printed by name and fails the build unless it is pinned with a reason, a test
-class that produced no test case fails, and each module is held to a floor (`FLOORS` in the script). Floors are
-lower bounds: growth needs no bump; a deliberate removal lowers the floor in the same commit.
+Green means `make gates` passes (`scripts/gates.sh`): one summary line per step in order, full logs in `out/gates/`,
+nothing runs after a red step (except within parallel steps 3–5, where the other two finish and steps 6–7 do not run).
+Steps 1 and 2 run serially; steps 3, 4 and 5 run in parallel (each on a free localhost port, without rebuilding the jar
+that step 2 built); then step 6 and step 7 run serially:
 
-The service gates (`scripts/check-twins.sh`, `scripts/check-service-replay.sh`) start the JDK service
-themselves, each instance on a free port, from the jar `bin/regelspraak jar` names (it builds the jar only when a
-source is newer, so neither gate rewrites it while the other gates read it), and replay uchar's case files over
-HTTP; the replay takes its set from uchar's gate 12 and pins the numbers of goldens and cases that play
-(equalities) beside a reason-carrying list of the cases that do not play and the goldens the service does not start
-on, which fails when stale. Its red leg sends every red case of uchar on which uchar's gate 8 lets the Drools branch
-fault through the service and demands the pinned code and parameters in the 422 (`EXPECTED_RED_FAULTS`, an
-equality, beside the reason-carrying `RED_REFUSED`).
-`make scenario-test` runs the golden TOKA manifest; the scenarios uchar's scenario resolver refuses are listed with
-a fragment of the refusal in `scripts/toka-manifest-exclusions.txt`.
+```
+1 scripts/check-pin.sh        # submodule initialised, clean, on uchar's origin/main; Maven versions = uchar's
+2 mvn -B -o verify -Dmaven.test.skip.exec=true
+                              # reactor: toolchain, service, service-quarkus suites with skip/floor checks
+3 make check-twins            # 3 dialect twins (10+4+4 cases) + vocabulary twin (≥34 reqs) + ambiguous witness (≥4)
+4 make check-service-replay   # every golden uchar's gate 12 plays + red leg over HTTP
+5 make scenario-test          # 32-line golden TOKA manifest (3 refused listed in scripts/toka-manifest-exclusions.txt)
+6 make image                  # decision-service:dev Docker image (TAG=, DESCRIPTOR_SRC=)
+7 make kind-smoke             # kind cluster smoke: TOKA HTTP, marker exit 3/503, parameter rollout (CLUSTER=)
+```
+
+`make gates-no-docker` runs steps 1–5 (needs Java 21, Maven, python3; no hosted CI runs the gates). Moving the uchar
+pin:
+
+```
+git -C uchar fetch && git -C uchar checkout <commit on uchar's main>
+make gates-no-docker
+git add uchar
+```
+
+When the pin moves uchar's corpus, equality pins (`EXPECTED_REPLAY_PLAYED`, `EXPECTED_REPLAY_CASES`,
+`EXPECTED_RED_FAULTS`, twin case counts) are updated deliberately with their reason in the script. Each own module ends
+its tests with the skip-pin step (`tools/check-skips.sh`): every skipped or aborted test is printed by name and fails
+the build unless pinned with a reason, a test class that produced no test case fails, and each module is held to a
+floor (`FLOORS` in the script). Floors are lower bounds: growth needs no bump; a deliberate removal lowers the floor in
+the same commit.
+
+The service gates (`scripts/check-twins.sh`, `scripts/check-service-replay.sh`) start the JDK service themselves on
+free loopback ports from the jar `bin/regelspraak jar` names (`scripts/service_replay.py`, `REPLAY_WORKERS` defaults to
+4):
+- `check-twins` serves `ww-herleving-inkomen-rgs` (10), `jutterswet-uitsluiting-rgs` (4) and
+  `jutterswet-nestkenmerk-rgs` (4) from `scripts/twins/`, then `jutterswet-vocabulaires` (`scripts/vocabulary_replay.py`,
+  2 cases / ≥34 requests across canonical, per-vocabulary and mixed spellings + `/info`) and
+  `scripts/twins/ambiguous-vocabulary.*` (≥4 testimonies).
+- `check-service-replay` takes its golden set from `uchar/scripts/check-drools.sh` (checking against `EXPECTED_PLAYED`,
+  404), plays each golden with `?explanation=true` (comparing names under `Namen.norm` and states on strict rule sets),
+  and pins `EXPECTED_REPLAY_PLAYED` (393) and `EXPECTED_REPLAY_CASES` (1130) beside stale-failing reason lists for
+  excluded cases (19 cases of 11 goldens) and unstarted goldens (1, holding an `Unresolved` node). Its red leg sends
+  every red case uchar's gate 8 lets Drools fault and demands the pinned `code` and `params` in the 422
+  (`EXPECTED_RED_FAULTS`, 69, beside stale-failing `RED_REFUSED`, 17).
+- `make scenario-test` runs the 32-line golden TOKA manifest (`examples/toka-scenarios/manifest`); the 3 scenarios
+  uchar's scenario resolver refuses are listed with a refusal fragment in `scripts/toka-manifest-exclusions.txt`
+  (stale-failing if accepted).
 
 Further checks, run when their area changes: `bash tools/testdata/run_tests.sh` after `make classpath` (the CSV →
 Beslistabel converter). `make image` and `make kind-smoke` need Docker and run on the host only.

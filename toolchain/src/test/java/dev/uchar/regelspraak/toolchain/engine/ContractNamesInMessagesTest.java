@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A message or OpenAPI description that names a JSON key, query parameter or field names the one the code reads
- * (README, "Contract change"). The test reads the string literals of the main sources of the toolchain, the service
+ * (`CHANGELOG.md`, "Contract change: English names"). The test reads the string literals of the main sources of the toolchain, the service
  * and the Quarkus adapter and refuses the old names in the forms that name a key: between quotes or backticks, as
  * the opening of an object shape, as the subject of "ontbreekt"/"moet", and after "queryparameter". A plain Dutch word
  * that is no key ("een waarde van het domein") stays outside these forms, so there is no list of exceptions.
@@ -59,7 +59,7 @@ class ContractNamesInMessagesTest {
             }
         }
         assertTrue(scanned > 5000, "the scan read " + scanned + " lines; the paths are wrong");
-        assertTrue(found.isEmpty(), "a literal names an old key (README, \"Contract change\"):\n"
+        assertTrue(found.isEmpty(), "a literal names an old key (CHANGELOG.md, \"Contract change: English names\"):\n"
                 + String.join("\n", found));
     }
 }

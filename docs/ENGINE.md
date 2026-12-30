@@ -143,7 +143,7 @@ refuse the start as well.
   `/info` and the playground alike; the OpenAPI document states that pattern. A value of a parameter set is read as a
   descriptor default is: its name by `DescriptorLoader.parameter`, an enumeration value by the `NameReader`, the value
   by `ValueCoder` (`RequestMapper.parameterSetValue`).
-- Names and vocabularies (README, "Vocabularies"). `NameReader` reads every name of a request canonically or as a
+- Names and vocabularies (see "Vocabularies" below). `NameReader` reads every name of a request canonically or as a
   designation in any vocabulary of the model (uchar's `RegelSpraakModel.namedElement`), within the scope of its kind,
   mixed, and with the name equality of uchar's case reader (`DescriptorLoader.sameName`, on uchar's `Namen.norm`: a run
   of spaces and tabs as one space, A–Z as a–z, every other character as written); a role written at an instance by its
@@ -1160,9 +1160,130 @@ peildatum/rekendatum clash gets 400, and `/info` lists the loaded validity range
 advisory `scripts/as-of-date-vintage-check.sh <parameter-sets.json> <true|false>` WARNs (never blocks) on a
 declared/actual mismatch.
 
+## CLI reference (`bin/regelspraak`)
+
+`bin/regelspraak <command>` is the single entry point for users, scripts and other repositories: it takes no class
+name and no build path. Several sources are read as one model, concatenated in the order given, and paths are relative
+to the working directory.
+
+**Message language (`MessageLanguage`).** uchar's messages are Dutch unless asked otherwise:
+`bin/regelspraak --language en <command>` renders them in English, and the playground does so per request for an
+`Accept-Language` naming `en`. The toolchain's own messages keep their Dutch sentences; a line of `check`, `drl` or
+`scenario` that carries a value or sentence of uchar is labelled in uchar's language (so under `--language en` a failed
+expectation reads `expectation 1 FAIL: characteristicPresent Z1 zware zending  (expected=present, actual=absent)` and
+a refusal `not executable in uchar (exit 3): transpiler SKIP: …`). The explanation (`--explanation`), the verdict lines
+of `scenario --manifest` and the messages the service itself writes keep their Dutch words.
+
+| Command | Behaviour |
+|---------|-----------|
+| `check <source.rgs...>` | Parse and resolve: model summary and diagnostics (in a chain of files as `file:line`), exit 1 on an error; then build on uchar's exec-model branch, exit 1 on an `Unresolved` name (`ERROR (line 7): onopgeloste naam '…'`), exit 3 when uchar does not carry the model, including when every `Unresolved` node is a form without a norm (RGS-092: the eleven test, a time-of-day part, `regelversie X is gevuurd`; `vorm zonder norm: <reason> — '<snippet>'`). |
+| `ir <out.json> <source.rgs...>` | Emit the `uchar-ir-v1` document (uchar's emitter); exit 0 also when the document holds an `Unresolved` node (uchar's WF-113 lists it in `diagnostics`, and executors fault only if reached per WF-044 — `check` and `drl` judge it, not `ir`). |
+| `cases <dir> <source.rgs...>` | Lower the scenarios of a test document to uchar case files in `<dir>`, beside `<dir>/ir.json` (the layout of uchar's corpus). |
+| `tokens <out.json> <source.rgs...>` | Emit semantic tokens (uchar's `Resolver.tokens`) for syntax highlighting: per file, named as given, spans with kind (`keyword`, `objectType`, `attribute`, `parameter`, `unresolved`, …), 1-based line, 0-based UTF-16 column, and declaration target for references (including across files), plus diagnostics with code, file and line. Written with exit 0 also on syntax/model errors (diagnostics also go to stderr). Sources carrying `Situatie`, `Parameterset` or `Scenario` are read as a test document with kinds `label`, `situation`, `parameterSet`, `scenario`. Form, kinds and LSP mapping: uchar's `frontends/regelspraak/grammar/DIVERGENCES.md`, "Semantic tokens". |
+| `scenario [--trace] [--explanation] [--vocabulary <name>] <source.rgs...>` | Lower, replay via uchar and report PASS, FAIL or MARKER per scenario; exit 1 on FAIL or missing `Scenario` block, exit 3 on MARKER. `--vocabulary` names trace rules and explanation declarations in that vocabulary. |
+| `scenario --manifest <manifest> [--exclusions <list>]` | Run every line `<expected-exit> <scenario.rgs> <companion.rgs...>` in one JVM; exit 0 when no line mismatches. |
+| `serve <descriptor.service.json> <source.rgs...> \| <document.json> [--allow-markers] [--detail] [--host H] [--port N]` | Decision service on JDK `HttpServer`; `--detail` or `DETAIL=true` enables `?trace`, `?coverage` and `?fixpoint`; binds no playground route; defaults to `0.0.0.0`. |
+| `playground [--host H] [--port N]` | Dev-only workbench alone (`GET /playground`, `POST /playground/analyse`); serves no model so `?via=service` returns 400; defaults to `127.0.0.1` (`--host 0.0.0.0` exposes it). |
+| `playground <descriptor.service.json> <source.rgs...> \| <document.json> [--allow-markers] [--detail] [--host H] [--port N]` | Workbench beside the service of that model in one process; with `--detail`/`DETAIL=true`, `?via=service` evaluates posted scenarios against the served entry points; defaults to `127.0.0.1`. |
+| `openapi [--vocabulary <name>] <out.json> <descriptor.service.json> <source.rgs...> \| <document.json>` | Emit the service's OpenAPI document byte-for-byte identical to `GET /openapi` (built with markers allowed); `--vocabulary` chooses a vocabulary (`canonical` for canonical names; unknown exits 2). Object type, attribute, characteristic and parameter descriptions start with the comment directly above each declaration. |
+| `drl <source.rgs...>` | Print DRL text from uchar's DRL-text branch, or exit 3 on uchar's refusal; exit 1 if the rendered DRL fails to compile or on an unresolved name. |
+| `graph [--mmd] <out> <source.rgs...>` | Render uchar's rule graph as HTML or Mermaid (`--mmd`). |
+| `facts <outdir> <source.rgs...>` | Write the generated fact bean Java sources for the model. |
+| `jar` | Print the path of the distribution jar, rebuilding it first if stale; service gates call this once before starting parallel services. |
+
+**Exit codes and jar lifecycle.** Exit `2` marks a wrong invocation (unreadable source, missing output directory,
+unknown flag or vocabulary). Every command runs from one shaded jar built by the reactor. In a checkout,
+`bin/regelspraak` automatically rebuilds that jar offline (without tests, announcing so on stderr) when missing or older
+than any pom or main source in this repo or uchar's frontend/backend. `JAVA_OPTS` are forwarded to the JVM;
+`REGELSPRAAK_JAR` points to a prebuilt jar that is never rebuilt (used in the container).
+
+**Scenario explanations (`--explanation`).** With `--explanation`, uchar's replay runs on the readings build and hands
+over the session (`CaseRunner.report` handoff); the verbaliser renders each condition directly from
+`DroolsBackend.readingsOf` without recomputing anything. Empty values render as `leeg` (`(leeg)` in readings); unreached
+members are omitted; failing conditions name the stopping member; non-terminating exact values render as fractions
+(`vóór de afronding 100/3 EUR`); unbounded numbers keep all decimals; timelines render as RegelSpraak periods
+(`5,00 van 01-12-2023 tot 01-01-2024`, `0,00 vanaf 01-03-2024`). Three of the 29 golden TOKA scenarios refused by uchar's
+scenario resolver are listed with reasons in `scripts/toka-manifest-exclusions.txt`.
+
+**Make targets.** `make check`, `make ir`, `make cases`, `make scenario`, `make serve`, `make drl`, `make graph`,
+`make facts` and `make scenario-test` wrap `bin/regelspraak` with `FILE=` (and `OUT=`, `PORT=`, `MMD=1`).
+
+## Vocabularies
+
+uchar lets a model declare named vocabularies and give each declaration a designation (`Vocabulaire handboek`,
+`(handboek: totale premie)`; uchar's `spec/IR-SPEC.md` ch. 2.12). Designations carry no semantics — rules are written
+and computed in canonical names — and the toolchain applies them at the edge:
+
+- **Input is liberal.** A request may write every name (object type, attribute, characteristic, fact type, role,
+  parameter, enumeration value) canonically or in any vocabulary, mixed within one request, matched under `Namen.norm`
+  (runs of spaces/tabs collapsed, ASCII A–Z folded, other characters exact) within the declaration's scope. Instance
+  roles accept declared name or declared plural. Violations report the field spelling as sent. Ambiguous names return
+  400 `AMBIGUOUS_NAME` naming both readings; `?inputVocabulary=<name>` (or `canonical`) pins input resolution.
+- **Output is chosen.** `?vocabulary=<name>` names declarations in the answer, inconsistencies and explanation;
+  otherwise the entry point's `vocabulary` from the descriptor applies, else canonical names. Unknown vocabularies
+  return 400 `UNKNOWN_VOCABULARY` listing declared ones.
+- **Complete or not.** A declaration without a designation in the chosen vocabulary falls back to its canonical name.
+  uchar requires completeness only for the default vocabulary (WF-119); `/info` reports per vocabulary whether it is
+  `complete` and lists `withoutDesignation`.
+- **One OpenAPI document per vocabulary.** `GET /openapi?vocabulary=<name>` (`OpenApiEmitter.emit(descriptor, model,
+  vocabulary)`) emits the contract in that vocabulary, listing alternate spellings in `x-spellings` / `x-valueSpellings`.
+- **Designations are contract.** Changing a designation changes wire names for consumers of that vocabulary.
+
+`canonical` is reserved to select canonical names (a model declaring a vocabulary named `canonical` refuses to start).
+Rule texts are quoted verbatim in explanations, except generated `afwijking opgave X` rules (`RegelSpraakModel.generatedFrom`
+/ IR `origin`, IR-SPEC ch. 2.13), whose operand attributes are named in the chosen vocabulary; decision-table rows keep
+the author's headers and cells. Enumeration values whose designation differs from their declared value render in
+explanations as `<designation> · <value>` (`01 · Hoogte inkomsten uit verzekerde arbeid`), while the JSON answer carries
+the designation alone. Characteristics render with the verb of their declared kind (adjectival `is` / `is niet`,
+possessive `heeft` / `heeft geen`, nominal `is een` / `is geen`), or neutral `is` / `is niet` when a `uchar-ir-v1`
+document omits the optional `Characteristic.kind` presentation tag; present possessive characteristics take whatever
+article the rule text writes before their name.
+
 ## Deploying (container + Helm + kind) — host only
 
-`make image`, `docker/`, `helm/decision-service/` and `make kind-smoke` package the service (README, "The
-container"). The image is built from the reactor and starts `bin/regelspraak serve` (`docker/entrypoint.sh`); its
-contract is the environment: `DESCRIPTOR`, `SOURCES_MANIFEST` (a file listing the `.rgs` sources in order), `PORT`,
-`ALLOW_MARKERS`.
+`make image` builds the decision-service image (`decision-service:dev`; `TAG=` and `DESCRIPTOR_SRC=` override, the
+latter a descriptor under `docker/` or `examples/`) from `docker/Dockerfile` with the repository root as build context
+and the `uchar/` submodule checked out. `.dockerignore` admits only the reactor (root pom, own modules, and uchar's
+RegelSpraak frontend and Drools backend), `bin/regelspraak`, `docker/` and `examples/`, and never `.git`. The build
+stage runs `mvn -B -ntp -DskipTests package -pl service -am` inside the container; the runtime stage is a JDK (uchar
+compiles fact beans and executable models in memory) with the shaded jar (`REGELSPRAAK_JAR`) and `bin/regelspraak`. The
+container starts `bin/regelspraak serve` (`docker/entrypoint.sh`), configured via environment variables:
+
+| Variable | Meaning |
+|----------|---------|
+| `DESCRIPTOR` | the `.service.json` (default: baked TOKA descriptor) |
+| `SOURCES_MANIFEST` | file with `.rgs` source paths, one absolute path per line in model order (default: baked TOKA set) |
+| `PORT` | listening port (default: `8080`) |
+| `ALLOW_MARKERS` | `true` starts with unsupported entry points returning 503; otherwise start fails with exit 3 |
+
+Mounting a rule set at `/app/rules` and setting `DESCRIPTOR` and `SOURCES_MANIFEST` serves custom models from the same
+image. `helm/decision-service/` packages the Kubernetes deployment. `make kind-smoke` builds the image, loads it into
+the kind cluster `regelspraak` (created if absent; `CLUSTER=` overrides, and an unresponsive existing cluster aborts
+the run) and verifies golden TOKA scenarios over HTTP, marker exit 3 / 503 with `allowMarkers`, and a parameter rollout
+that changes the decision, then deletes the cluster (`bash scripts/kind-smoke.sh` without `--teardown` or a failed run
+keeps the cluster and prints its delete command). Both targets require Docker on the host.
+
+## Known limits
+
+- **Scenario parameter-set files (`--parameter-sets`).** Refused by name; scenarios declare `Parameterset <name>:`
+  blocks inside the scenario document and select them with `met parameterset <name>` (uchar's scenario layer).
+- **Scalar input on a time-dependent attribute.** Requests carry timelines for time-dependent parameters and attributes
+  and periods for time-dependent characteristics, but no scalar on a time-dependent attribute (`UNSUPPORTED`); answers
+  do not emit time-dependent characteristics.
+- **Non-deciding variants per period.** A period sentence for a defaults group on a time-dependent attribute reports
+  the deciding variant, conflict, or standing input (`DroolsBackend.periodDecisionsOf`), not other variants in that
+  period (uchar records default readings per object, not per period).
+- **`uchar-ir-v1` document scoping.** A `uchar-ir-v1` JSON document is served whole; dropping out-of-scope forms
+  requires the `.rgs` source model.
+- **Sum types.** Not represented in service requests, answers or OpenAPI (`400 UNSUPPORTED` on input, start refusal in
+  `output`, OpenAPI emitter refuses).
+- **Explanation coverage.** Explains characteristic-attribution rules, defaults groups, computed values, allocations
+  and object/fact creations, not consistency rules. A rule outside an entry point's scope gets the single sentence
+  `"de regel '…' staat buiten deze berekening"`.
+- **Playground trace values.** The trace lists per fired rule the bound labels and counts, without values; derived
+  values are in the scenario's `fixpoint`.
+- **Expectation line spans & parameter-set names in playground.** `ResolvedScenario.Expectation.line` gives only the
+  start line, so `lineText` covers the full expectation only for single-line bullets; the chosen parameter-set name is
+  not carried on `ResolvedScenario` (its resolved values and lines are).
+- **Mermaid graph vocabulary.** `bin/regelspraak graph` and the playground's `graph` stay canonical (uchar's
+  rendering); `graphJson` carries the chosen vocabulary.
