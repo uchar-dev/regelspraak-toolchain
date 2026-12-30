@@ -28,3 +28,22 @@ May touch:
 Out of scope:
 - Wijzigingen in `uchar/` of in de productcode onder `toolchain/src/main/`, `service/src/main/`, `service-quarkus/`.
 - Wijzigingen aan de TOKA-herkomsttekst zelf (moet verbatim gelijk blijven aan `NOTICE` en `examples/toka/README.md`).
+
+## Result (2026-12-30)
+
+Geland:
+- `README.md` teruggebracht van 799 naar 143 regels: directe Quickstart (met geverifieerde `ww-herleving-inkomen-rgs`-voorbeelden), compacte CLI-tabel, kernfuncties (beslisservice, strikte regelsets met staatstabel, vocabulaires, Docker/Helm), moduletabel, `make gates`-overzicht, documentatiekaart en het verbatim TOKA-herkomstblok (identiek aan `NOTICE` en `examples/toka/README.md`).
+- `CHANGELOG.md` (nieuw, 422 regels): bevat het volledige historische contractlogboek dat in `README.md` onder `Contract change: English names` stond, woordelijk behouden.
+- `docs/ENGINE.md`: uitgebreid met volledige `CLI reference (bin/regelspraak)` (incl. `MessageLanguage`, `tokens`, `--explanation`, exitcodes, `JAVA_OPTS`/`REGELSPRAAK_JAR`), `Vocabularies` (incl. `generatedFrom`, `Characteristic.kind`-fallback), uitgebreide `Deploying`-details en `Known limits` (verouderde "not creations"-vermelding rechtgezet); dode verwijzingen naar `(README, ...)` opgeruimd.
+- `CLAUDE.md`: uitgebreid met de pin-bump-stappen, de 7-staps `scripts/gates.sh`-opbouw en de exacte gate-invariants van `check-twins` en `check-service-replay` uit de oude README.
+- `ContractNamesInMessagesTest.java`: verwijzing bijgewerkt van `(README, "Contract change")` naar `CHANGELOG.md`.
+
+Verificatie (`make gates` 7/7 GROEN in 8m28s):
+- `1 pin`: GROEN (1s, `uchar` op `9cef49a9a`).
+- `2 reactor`: GROEN (3m11s, testgevallen per module `217/679/71`, 0 overgeslagen).
+- `3 twins`: GROEN (4s, 3 tweelingen, 18 cases + vocabulairetweeling 34 verzoeken + 4 getuigenissen).
+- `4 replay`: GROEN (2m30s, `393` goldens, `1130` cases).
+- `5 manifest`: GROEN (2s, 32 regels, 29 ok, 3 uitgesloten, 0 mismatch).
+- `6 image`: GROEN (1m26s, `decision-service:dev`).
+- `7 kind-smoke`: GROEN (1m20s, `H2 PASS, H3 PASS, H4 PASS`).
+
